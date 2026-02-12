@@ -1,4 +1,3 @@
-from numpy import outer
 import pandas as pd
 import seaborn as sns
 import openpyxl
@@ -43,16 +42,27 @@ def main():
     nana_df = na.get_df()
     youth_df = yt.get_df()
     youth_info_df = yti.get_df()
-    both = pd.merge(aft_sch_df,nana_df,"outer",["Student ID","Date"],suffixes=(" Aft"," Nana"))
-    all = pd.merge(youth_df,both,"outer",["Student ID","Date"],suffixes=(" Yth",""))
     
-
-    data = pd.merge(aft_sch_df,nana_df,"outer",["Student ID"])
-    data = pd.merge(data,,"outer",["Student ID"])
-
-
+    data = pd.merge(aft_sch_df,nana_df,"outer",["Student ID"])[["Student ID", "School", "Bus #"]]
+    data = data.dropna(subset="Student ID")
+    data = pd.merge(data,youth_info_df,"outer",["Student ID"])[["Student ID", "School", "Bus #", "Sex", "Grade Level", "School District", "Provider", "Facility Name", "Program Type"]]
+    data = data.dropna(subset="Student ID")
+    data = data.drop_duplicates()
+    # data.to_excel("data/Student Data.xlsx")
+    
+    all = pd.merge(aft_sch_df,nana_df,"outer",["Student ID","Date"],suffixes=(" Aft"," Nana"))
+    all = pd.merge(youth_df,all,"outer",["Student ID","Date"],suffixes=(" Yth",""))[["Student ID","Date","Attendance Aft","Attendance Nana","Sessions"]]
     all = all[~all["Student ID"].isna()]
     all = all[all["Student ID"].apply(str.strip) != '']
+    all.to_csv("data/Student Attendance.csv")
+    all.to_excel("data/Student Attendance.xlsx")
+    print(all)
+
+    
+    
+
+
+    
     
     no_date = all[all["Date"].isna()]
     
@@ -70,6 +80,10 @@ def main():
     print(all[(all["Attendance Nana"]=='P') & ~(all["Attendance Aft"]=='P')])
 
     all = all[all["Attendance"] != 'A']
+
+    # se
+    # perate based on school and compare
+    # seperate based on the 
 
     order = ("F:N:Y","F","F:Y","Y","Y:N","N","F:N")
     palette = {"F:N:Y":"brown","F":"red","F:Y":"orange","Y":"yellow","Y:N":"green","N":"blue","F:N":"purple"}
