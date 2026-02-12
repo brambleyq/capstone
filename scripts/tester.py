@@ -1,16 +1,20 @@
+from numpy import outer
 import pandas as pd
-from attendance.afterschool import Afterschool
-from attendance.nana import Nana
-from attendance.program import Youth, Youth_Info
 import seaborn as sns
+import openpyxl
 from matplotlib import pyplot as plt
+from capstone.afterschool import Afterschool
+from capstone.nana import Nana
+from capstone.program import Youth, Youth_Info
+
+        
 
 def present(row:pd.Series) -> str:
     ap = row["Attendance Aft"]
     np = row["Attendance Nana"]
     yp = row["Sessions"]
     a = ap =='P' or ap == 'L'
-    n = np =='P' or np == 'L'
+    n = np =='P' or np == 'E' or np == 'H'
     y = yp > 0
     if pd.isna(ap) and pd.isna(np) and pd.isna(yp):
         return 'A'
@@ -31,18 +35,24 @@ def present(row:pd.Series) -> str:
     return "A"
 
 def main():
-    rd = Afterschool("Afterschool Program Attendance 2025-2026.xlsx",("October","November","December","January"))
-    na = Nana("Nanna Transportation Program Attendance.xlsx",("September","October","November","December","January"))
-    yti = Youth_Info("Student Attendance_Aug_Dec25.xlsx")
-    yt = Youth("Student Attendance_Aug_Dec25.xlsx",("December 2025","November 2025", "October 2025", "September 2025", "August 2025"))
+    rd = Afterschool("data/Afterschool Program Attendance 2025-2026.xlsx",("October","November","December","January"))
+    na = Nana("data/Nanna Transportation Program Attendance.xlsx",("September","October","November","December","January"))
+    yti = Youth_Info("data/Student Attendance_Aug_Dec25.xlsx")
+    yt = Youth("data/Student Attendance_Aug_Dec25.xlsx",("December 2025","November 2025", "October 2025", "September 2025", "August 2025"))
     aft_sch_df = rd.get_df()
     nana_df = na.get_df()
     youth_df = yt.get_df()
     youth_info_df = yti.get_df()
     both = pd.merge(aft_sch_df,nana_df,"outer",["Student ID","Date"],suffixes=(" Aft"," Nana"))
-    all = pd.merge(youth_df,both,"outer","Student ID",suffixes=(" Yth",""))
+    all = pd.merge(youth_df,both,"outer",["Student ID","Date"],suffixes=(" Yth",""))
     
+
+    data = pd.merge(aft_sch_df,nana_df,"outer",["Student ID"])
+    data = pd.merge(data,,"outer",["Student ID"])
+
+
     all = all[~all["Student ID"].isna()]
+    all = all[all["Student ID"].apply(str.strip) != '']
     
     no_date = all[all["Date"].isna()]
     
@@ -50,18 +60,27 @@ def main():
 
     all = all.drop_duplicates(("Student ID","Date"))
 
+    all["Attendance"] = all.apply(present,axis=1)
+    all.to_excel("data/Attendance.xlsx")
+    # all = all[all["Attendance"] != 'A']
+    # all = all.dropna(subset="Attendance")
     first = all["Date"].min()
     all["Day"] = all["Date"].apply(lambda d:(d-first).days)
-    all["Attendance"] = all.apply(present,axis=1)
+    
+    print(all[(all["Attendance Nana"]=='P') & ~(all["Attendance Aft"]=='P')])
+
     all = all[all["Attendance"] != 'A']
 
-        
-    order = ("F:N:Y","F","F:Y","Y","Y:N","N","F:N","A")
-    palette = {"F:N:Y":"white","F":"red","F:Y":"orange","Y":"yellow","Y:N":"green","N":"blue","F:N":"purple","A":"black"}
-    sns.histplot(all,x="Date",hue="Attendance",hue_order=order,palette=palette,binwidth=1,multiple="stack")
+    order = ("F:N:Y","F","F:Y","Y","Y:N","N","F:N")
+    palette = {"F:N:Y":"brown","F":"red","F:Y":"orange","Y":"yellow","Y:N":"green","N":"blue","F:N":"purple"}
+    sns.histplot(all,x="Date",hue="Attendance",hue_order=order,palette=palette,binwidth=.99,multiple="stack")
     plt.xticks(rotation=30)
+    # plt.xlim(first,last)
     plt.show()
     print()
+
+
+
     # by_dates = nana_df[['Day',"Present"]].groupby('Day').sum()
     # by_dates = by_dates[by_dates["Present"] > 0]
     # sns.boxplot(by_dates,x="Day",y="Present")

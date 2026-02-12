@@ -42,7 +42,7 @@ class Youth_Info:
         df["Client_ID"] = df["Client_ID"].astype(str)
         df = df[self.data]
         rename = {"Client_ID":"Student ID",
-                "Grade level": "Grade"}
+                "Grade level": "Grade Level"}
         df.rename(columns=rename,inplace=True)
         df["Student ID"] = df["Student ID"].astype(str)
         return df
