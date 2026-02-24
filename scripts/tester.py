@@ -1,12 +1,23 @@
 import pandas as pd
 import seaborn as sns
 import openpyxl
-from matplotlib import pyplot as plt
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
 from capstone.afterschool import Afterschool
 from capstone.nana import Nana
 from capstone.program import Youth, Youth_Info
 
-        
+def youth_pres(row:pd.Series) -> bool:
+    ap = row["Attendance"]
+    yp = row["Sessions"]
+    a = ap =='P' or ap == 'L'
+    y = yp == 1
+    if pd.isna(ap) and pd.isna(yp):
+        return pd.NA
+    if y or a:
+        return True
+    return False
+     
 
 def present(row:pd.Series) -> str:
     ap = row["Attendance Aft"]
@@ -33,6 +44,36 @@ def present(row:pd.Series) -> str:
         return "Y"
     return "A"
 
+def generate_streak_sheet(youth_and_attendance:pd.DataFrame):
+    """makes the average concurrent days that a student attended
+    youth program 
+
+    Args:
+        youth_and_attendance (pd.DataFrame): youth attendance data for after school and other
+        youth programs
+        Student ID: unique id for each student
+        Date:       day of attendance by that student
+        Sessions:   1,0,nan representing present, absent, no data
+    """
+    ydf = youth_and_attendance[youth_and_attendance["Sessions"]>0]
+    at_streak_ave = []
+    for s in ydf["Student ID"].unique():
+        cur_streak  = 0
+        num_streaks = 0
+        for d in ydf["Date"].unique():
+            if s in ydf[ydf["Date"] == d]["Student ID"].values:
+                cur_streak += 1
+                if cur_streak == 1:
+                    num_streaks += 1
+            else:
+                cur_streak = 0
+        if num_streaks == 0:
+            at_streak_ave.append({"Student ID":s,"Streak Mean":0})
+        else:
+            at_streak_ave.append({"Student ID":s,"Streak Mean":(ydf["Student ID"]==s).sum()/num_streaks})
+
+    student_ave_df = pd.DataFrame(at_streak_ave)
+    student_ave_df.to_excel("data/streak.xlsx")
 def main():
     rd = Afterschool("data/Afterschool Program Attendance 2025-2026.xlsx",("October","November","December","January"))
     na = Nana("data/Nanna Transportation Program Attendance.xlsx",("September","October","November","December","January"))
@@ -56,7 +97,7 @@ def main():
     all = all[all["Student ID"].apply(str.strip) != '']
     all.to_csv("data/Student Attendance.csv")
     all.to_excel("data/Student Attendance.xlsx")
-    print(all)
+    # print(all)
 
     
     
@@ -77,21 +118,74 @@ def main():
     first = all["Date"].min()
     all["Day"] = all["Date"].apply(lambda d:(d-first).days)
     
-    print(all[(all["Attendance Nana"]=='P') & ~(all["Attendance Aft"]=='P')])
+    # print(all[(all["Attendance Nana"]=='P') & ~(all["Attendance Aft"]=='P')])
 
     all = all[all["Attendance"] != 'A']
 
     # se
     # perate based on school and compare
-    # seperate based on the 
+    # seperate based on the individual students
 
-    order = ("F:N:Y","F","F:Y","Y","Y:N","N","F:N")
-    palette = {"F:N:Y":"brown","F":"red","F:Y":"orange","Y":"yellow","Y:N":"green","N":"blue","F:N":"purple"}
-    sns.histplot(all,x="Date",hue="Attendance",hue_order=order,palette=palette,binwidth=.99,multiple="stack")
+    fig,ax = plt.subplots()
+
+
+    ydf = pd.merge(youth_df,data,"left",["Student ID"])[["Student ID","Date","School","Sessions"]]
+    ydf = pd.merge(ydf,aft_sch_df,"outer",["Student ID","Date","School"])[["Student ID","Date","School","Attendance","Sessions"]]
+    ydf["Attendance"] = ydf.apply(youth_pres,axis=1)
+    ydf = ydf[["Student ID","Date","School","Attendance"]]
+    ydf = ydf.sort_values("Date")
+    
+    # total attendance for each school
+    dfa = ydf.groupby("School")["Attendance"].sum().reset_index(level=[0])
+    # unique students attendacne for each school
+    dfs = ydf.groupby("School")["Student ID"].apply(lambda row:len(row.unique())).reset_index(level=[0]).rename(columns={"Student ID":"Students"})
+    df = pd.merge(dfa,dfs,"outer")
+    # df.to_excel("data/by_school.xlsx")
+    # toatal attendance for nana for arlington
+    df = pd.merge(ydf,nana_df,"Student ID","inner")
+    df["Attendance"]
+    
+
+
+    nana_df_d = nana_df[["Student ID","Date","Attendance"]]
+    nana_df_d = nana_df_d.dropna()
+    nana_df_d = nana_df_d[nana_df_d["Attendance"] != 'A'][["Student ID","Date"]]
+    # ydf = ydf[ydf["School"] != "Arlington K-8"]
+
+    df = pd.concat([ydf,nana_df_d])[["Student ID", "Date"]]
+
+    df = df.drop_duplicates(keep=False)
+
+    df = pd.merge(df,ydf,"inner",["Student ID","Date"])
+
+    df = ydf.groupby(["Date","School"])[["Attendance"]].sum().reset_index(level=[0,1])
+
+
+    order =[       'Arlington K-8',    'Beechwood PreK-5',         'Concord K-5',
+       'Grandview K-5',     'South Hills 6-8',      'Urban Pathways',
+ 'West Liberty Prek-5',      'Carmalt PreK-8',       'Fulton PreK-5',
+        'Cyber School',      'Concord PreK-5'    ]
+    df = df.sort_values("Date")
+    df = pd.merge(df,nana_df[["Date"]],"inner",["Date"])
+    df = df[df["Attendance"]>0]
+    
+    sns.stripplot(df,x="Date",y="Attendance",hue="School",alpha=.5,hue_order=order,dodge=True)
+    plt.ylim(-3,23)
     plt.xticks(rotation=30)
-    # plt.xlim(first,last)
-    plt.show()
-    print()
+    ax.legend(loc="center",bbox_to_anchor=(1.1,.5))
+    ax.xaxis.set_major_locator(mdates.WeekdayLocator())
+    plt.show() 
+    
+    print(ydf)
+
+
+    # order = ("F:N:Y","F","F:Y","Y","Y:N","N","F:N")
+    # palette = {"F:N:Y":"brown","F":"red","F:Y":"orange","Y":"yellow","Y:N":"green","N":"blue","F:N":"purple"}
+    # sns.histplot(all,x="Date",hue="Attendance",hue_order=order,palette=palette,binwidth=.99,multiple="stack")
+    # plt.xticks(rotation=30)
+    # # plt.xlim(first,last)
+    # plt.show()
+    # print()
 
 
 
