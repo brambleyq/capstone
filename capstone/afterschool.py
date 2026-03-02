@@ -3,13 +3,14 @@ import pandas as pd
 class Afterschool:
     def __init__(self,path:str,months:tuple[str]):
         self.months = months
+        self.path = path
         self.data = ["Student ID", "School"]
-        self.df = self.read(path)
+        self.df = self.read()
 
-    def read(self,path:str) -> pd.DataFrame:
+    def read(self) -> pd.DataFrame:
         months_dicts = []
         for month in self.months:
-            raw = pd.read_excel(path,sheet_name=month,index_col=None,skiprows=[0,2])
+            raw = pd.read_excel(self.path,sheet_name=month,index_col=None,skiprows=[0,2])
             rlen = len(raw)
             empty_cols = {c for c in raw.columns if str(c).startswith("Unnamed:") or c == ' '}
             dates = list(set(raw.columns)-set(self.data)-{"Present","Late","Absent"}-empty_cols)
